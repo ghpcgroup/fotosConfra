@@ -15,6 +15,90 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+// --- DESAFIOS OFICIAIS E PONTUAÇÃO (TOTAL: 100 PONTOS) ---
+const DESAFIOS_OFICIAIS = [
+    { id: '01', numero: '01', titulo: 'Tire uma foto com a pessoa mais divertida do seu setor.', pontos: 10, oficial: true },
+    { id: '02', numero: '02', titulo: 'Tire uma foto com alguém usando a mesma cor de roupa que você.', pontos: 10, oficial: true },
+    { id: '03', numero: '03', titulo: 'Tire uma foto com quem mais te dá trabalho no setor.', pontos: 10, oficial: true },
+    { id: '04', numero: '04', titulo: 'Tire uma foto com quem sempre topa tomar um café.', pontos: 5, oficial: true },
+    { id: '05', numero: '05', titulo: 'Tire uma foto com seu parceiro de almoço.', pontos: 5, oficial: true },
+    { id: '06', numero: '06', titulo: 'Tire uma foto com quem você escolheria para cantar em um karaokê.', pontos: 10, oficial: true },
+    { id: '07', numero: '07', titulo: 'Tire uma foto fazendo um brinde com um colega, com a bebida de sua preferência.', pontos: 10, oficial: true },
+    { id: '08', numero: '08', titulo: 'Tire uma foto com mais três colegas de setores diferentes.', pontos: 15, oficial: true },
+    { id: '09', numero: '09', titulo: 'Tire uma foto com um colega e façam uma careta juntos.', pontos: 10, oficial: true },
+    { id: '10', numero: '10', titulo: 'Tire uma foto com seu gestor.', pontos: 15, oficial: true }
+];
+
+let customChallenges = [];
+
+function normalizeKey(str) {
+    return (str || '').trim().toLowerCase();
+}
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getAllChallenges() {
+    return [...DESAFIOS_OFICIAIS, ...customChallenges];
+}
+
+async function loadCustomChallenges() {
+    try {
+        const q = query(collection(db, "desafios"), orderBy("timestamp", "desc"));
+        const snapshot = await getDocs(q);
+        const officialTitles = new Set(DESAFIOS_OFICIAIS.map(d => normalizeKey(d.titulo)));
+        const loaded = [];
+
+        snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            const titulo = (data.titulo || '').trim();
+            if (!titulo || officialTitles.has(normalizeKey(titulo))) return;
+            loaded.push({
+                id: docSnap.id,
+                numero: null,
+                titulo,
+                pontos: Number(data.pontos) > 0 ? Number(data.pontos) : 10,
+                oficial: false
+            });
+        });
+
+        customChallenges = loaded;
+    } catch (error) {
+        console.error("Erro ao carregar desafios extras:", error);
+    }
+}
+
+function resolveChallenge({ desafioId = null, desafio = null, pontos = null } = {}) {
+    if (!desafioId && !desafio) return null;
+
+    if (desafioId) {
+        const byId = getAllChallenges().find(c => c.id === String(desafioId));
+        if (byId) return byId;
+    }
+
+    if (desafio) {
+        const normTitle = normalizeKey(desafio);
+        const byTitle = getAllChallenges().find(c => normalizeKey(c.titulo) === normTitle);
+        if (byTitle) return byTitle;
+
+        return {
+            id: desafioId || `custom:${normTitle}`,
+            numero: null,
+            titulo: desafio.trim(),
+            pontos: Number(pontos) > 0 ? Number(pontos) : 0,
+            oficial: false
+        };
+    }
+
+    return null;
+}
+
 // Referências HTML
 const homeScreen = document.getElementById('homeScreen');
 const uploadScreen = document.getElementById('uploadScreen');
@@ -38,6 +122,7 @@ const nomeInput = document.getElementById('nomeInput');
 const btnQrMode = document.getElementById('btnQrMode');
 const btnBackFromQr = document.getElementById('btnBackFromQr');
 const desafioInput = document.getElementById('desafioInput');
+const desafioPontosInput = document.getElementById('desafioPontosInput');
 const btnGenerateQr = document.getElementById('btnGenerateQr');
 const btnChallengesAdminMode = document.getElementById('btnChallengesAdminMode');
 const btnRankingMode = document.getElementById('btnRankingMode');
@@ -45,12 +130,69 @@ const btnBackFromRanking = document.getElementById('btnBackFromRanking');
 const rankingList = document.getElementById('rankingList');
 
 const challengeTextDisplay = document.getElementById('challengeTextDisplay');
+const challengePointsBadge = document.getElementById('challengePointsBadge');
 const nomeDesafioInput = document.getElementById('nomeDesafioInput');
 const btnAcceptChallenge = document.getElementById('btnAcceptChallenge');
 const btnSkipChallenge = document.getElementById('btnSkipChallenge');
 const challengeBadge = document.getElementById('challengeBadge');
+const uploadChallengeSelect = document.getElementById('uploadChallengeSelect');
+const activeChallengeBanner = document.getElementById('activeChallengeBanner');
+const challengesSummary = document.getElementById('challengesSummary');
 
 let currentChallenge = null;
+
+function setCurrentChallenge(challengeObj) {
+    currentChallenge = challengeObj || null;
+
+    if (uploadChallengeSelect) {
+        uploadChallengeSelect.value = currentChallenge ? currentChallenge.id : '';
+    }
+
+    if (activeChallengeBanner) {
+        if (currentChallenge) {
+            const prefix = currentChallenge.numero ? `Desafio #${currentChallenge.numero}` : 'Desafio';
+            activeChallengeBanner.innerHTML = `
+                <span><strong>${escapeHtml(prefix)}:</strong> ${escapeHtml(currentChallenge.titulo)}</span>
+                <span class="points-badge">+${currentChallenge.pontos} pts</span>
+            `;
+            activeChallengeBanner.classList.remove('hidden');
+        } else {
+            activeChallengeBanner.classList.add('hidden');
+            activeChallengeBanner.innerHTML = '';
+        }
+    }
+}
+
+function populateUploadChallengeSelect() {
+    if (!uploadChallengeSelect) return;
+
+    const selectedId = currentChallenge ? currentChallenge.id : '';
+    uploadChallengeSelect.innerHTML = '<option value="">Foto livre (sem desafio - 0 pts)</option>';
+
+    getAllChallenges().forEach(challenge => {
+        const option = document.createElement('option');
+        option.value = challenge.id;
+        const prefix = challenge.numero ? `#${challenge.numero} ` : '';
+        option.textContent = `${prefix}(${challenge.pontos} pts) - ${challenge.titulo}`;
+        uploadChallengeSelect.appendChild(option);
+    });
+
+    if (selectedId) {
+        uploadChallengeSelect.value = selectedId;
+    }
+}
+
+if (uploadChallengeSelect) {
+    uploadChallengeSelect.addEventListener('change', () => {
+        const selectedId = uploadChallengeSelect.value;
+        if (!selectedId) {
+            setCurrentChallenge(null);
+            return;
+        }
+        const found = getAllChallenges().find(c => c.id === selectedId);
+        setCurrentChallenge(found || null);
+    });
+}
 
 const fileInput = document.getElementById('fileInput');
 const uploadBox = document.getElementById('uploadBox');
@@ -70,14 +212,33 @@ let carouselInterval = null;
 const CAROUSEL_INTERVAL_MS = 5000; // Troca de foto a cada 5 segundos
 
 // Verificação de URL para Desafio
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
+    populateUploadChallengeSelect();
+
     const urlParams = new URLSearchParams(window.location.search);
+    const desafioId = urlParams.get('desafioId');
     const desafio = urlParams.get('desafio');
-    
-    if (desafio) {
-        currentChallenge = desafio;
-        challengeTextDisplay.textContent = `"${desafio}"`;
-        showScreen(challengeScreen);
+
+    if (desafioId || desafio) {
+        let resolved = resolveChallenge({ desafioId, desafio });
+        if (!resolved || !resolved.oficial) {
+            await loadCustomChallenges();
+            populateUploadChallengeSelect();
+            resolved = resolveChallenge({ desafioId, desafio });
+        }
+        if (resolved) {
+            setCurrentChallenge(resolved);
+            challengeTextDisplay.textContent = `"${resolved.titulo}"`;
+            if (challengePointsBadge) {
+                const labelNum = resolved.numero ? `Desafio #${resolved.numero} • ` : '';
+                challengePointsBadge.textContent = `${labelNum}Vale ${resolved.pontos} pontos`;
+                challengePointsBadge.classList.remove('hidden');
+            }
+            showScreen(challengeScreen);
+        }
+    } else {
+        await loadCustomChallenges();
+        populateUploadChallengeSelect();
     }
 });
 
@@ -101,8 +262,10 @@ btnUploadMode.addEventListener('click', () => {
         nomeInput.focus();
         return;
     }
+    populateUploadChallengeSelect();
+    setCurrentChallenge(null);
     showScreen(uploadScreen);
-    resetUploadForm();
+    resetUploadForm(false);
 });
 
 btnPresentationMode.addEventListener('click', () => {
@@ -134,26 +297,44 @@ btnQrMode.addEventListener('click', () => {
 btnBackFromQr.addEventListener('click', () => {
     showScreen(homeScreen);
     desafioInput.value = '';
+    if (desafioPontosInput) desafioPontosInput.value = '10';
 });
 
 btnGenerateQr.addEventListener('click', async () => {
     const desafioText = desafioInput.value.trim();
+    const pontos = desafioPontosInput ? parseInt(desafioPontosInput.value, 10) : 10;
+
     if (!desafioText) {
         alert('Por favor, defina um desafio.');
         return;
     }
-    
+    if (isNaN(pontos) || pontos <= 0) {
+        alert('Por favor, informe uma pontuação válida maior que zero.');
+        return;
+    }
+
+    const jaExisteOficial = DESAFIOS_OFICIAIS.some(d => normalizeKey(d.titulo) === normalizeKey(desafioText));
+    if (jaExisteOficial) {
+        alert('Este desafio já está na lista oficial!');
+        return;
+    }
+
     try {
         const q = query(collection(db, "desafios"), where("titulo", "==", desafioText));
         const querySnapshot = await getDocs(q);
         if (querySnapshot.empty) {
             await addDoc(collection(db, "desafios"), {
                 titulo: desafioText,
+                pontos: pontos,
                 timestamp: serverTimestamp()
             });
         }
-        
+
+        await loadCustomChallenges();
+        populateUploadChallengeSelect();
+
         desafioInput.value = '';
+        if (desafioPontosInput) desafioPontosInput.value = '10';
         const status = document.getElementById('desafioSaveStatus');
         status.classList.remove('hidden');
         setTimeout(() => status.classList.add('hidden'), 3000);
@@ -171,9 +352,11 @@ btnAcceptChallenge.addEventListener('click', () => {
         nomeDesafioInput.focus();
         return;
     }
-    nomeInput.value = nomeDesafioInput.value;
+    nomeInput.value = nomeDesafioInput.value.trim();
+    populateUploadChallengeSelect();
+    setCurrentChallenge(currentChallenge);
     showScreen(uploadScreen);
-    resetUploadForm();
+    resetUploadForm(false);
 });
 
 btnSkipChallenge.addEventListener('click', () => {
@@ -182,10 +365,11 @@ btnSkipChallenge.addEventListener('click', () => {
         nomeDesafioInput.focus();
         return;
     }
-    nomeInput.value = nomeDesafioInput.value;
-    currentChallenge = null; // Ignora o desafio
+    nomeInput.value = nomeDesafioInput.value.trim();
+    populateUploadChallengeSelect();
+    setCurrentChallenge(null); // Ignora o desafio
     showScreen(uploadScreen);
-    resetUploadForm();
+    resetUploadForm(false);
 });
 
 // --- LÓGICA DE UPLOAD ---
@@ -267,19 +451,26 @@ btnSubmitPhoto.addEventListener('click', async () => {
     uploadStatus.textContent = 'Enviando...';
     uploadStatus.classList.remove('hidden');
 
+    const challengeToSave = currentChallenge;
+    const pontosGanhos = challengeToSave ? (Number(challengeToSave.pontos) || 0) : 0;
+
     try {
         await addDoc(collection(db, "fotos"), {
             dataUrl: currentBase64Image,
             author: nomeInput.value.trim() || 'Desconhecido',
+            desafio: challengeToSave ? challengeToSave.titulo : null,
+            desafioId: challengeToSave ? challengeToSave.id : null,
+            pontos: pontosGanhos,
             timestamp: serverTimestamp()
         });
 
-        uploadStatus.innerHTML = '<i class="fa-solid fa-circle-check"></i> Foto enviada!';
+        const pontosMsg = pontosGanhos > 0 ? ` (+${pontosGanhos} pts)` : '';
+        uploadStatus.innerHTML = `<i class="fa-solid fa-circle-check"></i> Foto enviada!${pontosMsg}`;
         uploadStatus.style.color = '#10b981'; // green-500
         uploadStatus.style.backgroundColor = 'rgba(16, 185, 129, 0.1)';
         
         setTimeout(() => {
-            resetUploadForm();
+            resetUploadForm(true);
         }, 2000);
     } catch (error) {
         console.error("Erro ao enviar imagem:", error);
@@ -290,7 +481,7 @@ btnSubmitPhoto.addEventListener('click', async () => {
     }
 });
 
-function resetUploadForm() {
+function resetUploadForm(clearChallenge = false) {
     currentBase64Image = null;
     if(cameraInput) cameraInput.value = '';
     if(galleryInput) galleryInput.value = '';
@@ -303,6 +494,10 @@ function resetUploadForm() {
     // reset status style
     uploadStatus.style.color = 'var(--primary)';
     uploadStatus.style.backgroundColor = 'rgba(59, 130, 246, 0.1)';
+
+    if (clearChallenge) {
+        setCurrentChallenge(null);
+    }
 }
 
 // --- LÓGICA DO CARROSSEL (APRESENTAÇÃO) ---
@@ -376,9 +571,16 @@ function showNextImage() {
             watermark.classList.add('hidden');
         }
 
-        if (imgData.desafio) {
-            challengeBadge.textContent = `Desafio: ${imgData.desafio}`;
-            challengeBadge.classList.remove('hidden');
+        if (imgData.desafio || imgData.desafioId) {
+            const resolved = resolveChallenge(imgData);
+            if (resolved) {
+                const numLabel = resolved.numero ? ` #${resolved.numero}` : '';
+                const ptsLabel = resolved.pontos > 0 ? ` (+${resolved.pontos} pts)` : '';
+                challengeBadge.textContent = `Desafio${numLabel}${ptsLabel}: ${resolved.titulo}`;
+                challengeBadge.classList.remove('hidden');
+            } else {
+                challengeBadge.classList.add('hidden');
+            }
         } else {
             challengeBadge.classList.add('hidden');
         }
@@ -419,8 +621,23 @@ function startAdminMode() {
                 }
             };
             
+            const infoDiv = document.createElement('div');
+            infoDiv.className = 'admin-item-info';
+            const authorName = data.author || 'Desconhecido';
+            const resolved = resolveChallenge(data);
+            if (resolved) {
+                const tag = resolved.numero ? `#${resolved.numero}` : 'Desafio';
+                infoDiv.innerHTML = `
+                    <span>${escapeHtml(authorName)}</span>
+                    <span class="admin-item-challenge">${escapeHtml(tag)} • ${resolved.pontos} pts</span>
+                `;
+            } else {
+                infoDiv.innerHTML = `<span>${escapeHtml(authorName)}</span>`;
+            }
+
             itemDiv.appendChild(img);
             itemDiv.appendChild(delBtn);
+            itemDiv.appendChild(infoDiv);
             adminGrid.appendChild(itemDiv);
         });
     });
@@ -450,101 +667,132 @@ if (btnBackFromChallengesAdmin) {
     });
 }
 
-async function loadChallengesAdmin() {
-    challengesList.innerHTML = '<p style="text-align:center;">Carregando desafios...</p>';
-    
-    try {
-        const q = query(collection(db, "desafios"), orderBy("timestamp", "desc"));
-        const snapshot = await getDocs(q);
-        
-        challengesList.innerHTML = '';
-        
-        if (snapshot.empty) {
-            challengesList.innerHTML = '<p style="text-align:center;">Nenhum desafio encontrado.</p>';
+function createChallengeCard(challenge) {
+    const challengeItem = document.createElement('div');
+    challengeItem.className = 'challenge-item';
+
+    const domId = `ch-${String(challenge.id).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+    const numBadgeHtml = challenge.numero
+        ? `<span class="challenge-num-badge">${escapeHtml(challenge.numero)}</span>`
+        : '';
+    const deleteBtnHtml = challenge.oficial
+        ? ''
+        : `<button class="btn-icon delete-challenge-btn" style="color: #dc2626;" title="Excluir Desafio"><i class="fa-solid fa-trash"></i></button>`;
+
+    challengeItem.innerHTML = `
+        <div class="challenge-header">
+            <div class="challenge-title-group">
+                ${numBadgeHtml}
+                <h3>${escapeHtml(challenge.titulo)}</h3>
+            </div>
+            <div class="challenge-actions">
+                <span class="points-badge">${challenge.pontos} pts</span>
+                <button class="btn secondary generate-inline-qr" title="Gerar QR Code"><i class="fa-solid fa-qrcode"></i> QR Code</button>
+                ${deleteBtnHtml}
+            </div>
+        </div>
+        <div class="challenge-body hidden" id="qr-body-${domId}">
+            <img id="qr-img-${domId}" src="" alt="QR Code" style="width: 200px; height: 200px; border-radius: 12px; border: 4px solid #ddd;" />
+            <button class="btn secondary download-inline-qr" style="margin-top: 15px; font-size: 0.9rem; padding: 10px 15px;"><i class="fa-solid fa-download"></i> Baixar Imagem</button>
+        </div>
+    `;
+
+    // Delete button (apenas para desafios extras)
+    const deleteBtn = challengeItem.querySelector('.delete-challenge-btn');
+    if (deleteBtn) {
+        deleteBtn.onclick = async (e) => {
+            e.stopPropagation();
+            if (confirm('Tem certeza que deseja excluir este desafio?')) {
+                await deleteDoc(doc(db, "desafios", challenge.id));
+                loadChallengesAdmin();
+            }
+        };
+    }
+
+    // Generate QR Code inline button
+    const generateBtn = challengeItem.querySelector('.generate-inline-qr');
+    generateBtn.onclick = (e) => {
+        e.stopPropagation();
+        const bodyElem = document.getElementById(`qr-body-${domId}`);
+        const imgElem = document.getElementById(`qr-img-${domId}`);
+
+        if (!bodyElem.classList.contains('hidden')) {
+            bodyElem.classList.add('hidden');
             return;
         }
 
-        snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            const challengeItem = document.createElement('div');
-            challengeItem.className = 'challenge-item';
-            
-            challengeItem.innerHTML = `
-                <div class="challenge-header">
-                    <h3>${data.titulo}</h3>
-                    <div class="challenge-actions">
-                        <button class="btn secondary generate-inline-qr" title="Gerar QR Code"><i class="fa-solid fa-qrcode"></i> QR Code</button>
-                        <button class="btn-icon delete-challenge-btn" style="color: #dc2626;" title="Excluir Desafio"><i class="fa-solid fa-trash"></i></button>
-                    </div>
-                </div>
-                <div class="challenge-body hidden" id="qr-body-${docSnap.id}">
-                    <img id="qr-img-${docSnap.id}" src="" alt="QR Code" style="width: 200px; height: 200px; border-radius: 12px; border: 4px solid #ddd;" />
-                    <button class="btn secondary download-inline-qr" style="margin-top: 15px; font-size: 0.9rem; padding: 10px 15px;"><i class="fa-solid fa-download"></i> Baixar Imagem</button>
-                </div>
-            `;
-            
-            // Delete button
-            const deleteBtn = challengeItem.querySelector('.delete-challenge-btn');
-            deleteBtn.onclick = async (e) => {
-                e.stopPropagation();
-                if(confirm('Tem certeza que deseja excluir este desafio?')) {
-                    await deleteDoc(doc(db, "desafios", docSnap.id));
-                    loadChallengesAdmin();
-                }
-            };
-            
-            // Generate QR Code inline button
-            const generateBtn = challengeItem.querySelector('.generate-inline-qr');
-            generateBtn.onclick = (e) => {
-                e.stopPropagation();
-                const bodyElem = document.getElementById(`qr-body-${docSnap.id}`);
-                const imgElem = document.getElementById(`qr-img-${docSnap.id}`);
-                
-                if (!bodyElem.classList.contains('hidden')) {
-                    bodyElem.classList.add('hidden');
-                    return;
-                }
-                
-                // Hide others
-                document.querySelectorAll('.challenge-body').forEach(el => el.classList.add('hidden'));
-                
-                const baseUrl = window.location.origin + window.location.pathname;
-                const finalUrl = `${baseUrl}?desafio=${encodeURIComponent(data.titulo)}`;
-                const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(finalUrl)}&margin=10`;
-                
-                imgElem.src = qrUrl;
-                bodyElem.classList.remove('hidden');
-            };
-            
-            // Download Inline QR
-            const downloadBtn = challengeItem.querySelector('.download-inline-qr');
-            downloadBtn.onclick = async (e) => {
-                e.stopPropagation();
-                const imgElem = document.getElementById(`qr-img-${docSnap.id}`);
-                const qrUrl = imgElem.src;
-                if (!qrUrl) return;
-                
-                try {
-                    const response = await fetch(qrUrl);
-                    const blob = await response.blob();
-                    const url = window.URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.style.display = 'none';
-                    a.href = url;
-                    a.download = `qrcode_${data.titulo.substring(0, 15).replace(/ /g, '_')}.png`;
-                    document.body.appendChild(a);
-                    a.click();
-                    window.URL.revokeObjectURL(url);
-                } catch(err) {
-                    console.error("Erro ao baixar QR code", err);
-                }
-            };
+        // Hide others
+        document.querySelectorAll('.challenge-body').forEach(el => el.classList.add('hidden'));
 
-            challengesList.appendChild(challengeItem);
+        const baseUrl = window.location.origin + window.location.pathname;
+        const queryParam = challenge.oficial
+            ? `desafioId=${encodeURIComponent(challenge.id)}`
+            : `desafio=${encodeURIComponent(challenge.titulo)}`;
+        const finalUrl = `${baseUrl}?${queryParam}`;
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(finalUrl)}&margin=10`;
+
+        imgElem.src = qrUrl;
+        bodyElem.classList.remove('hidden');
+    };
+
+    // Download Inline QR
+    const downloadBtn = challengeItem.querySelector('.download-inline-qr');
+    downloadBtn.onclick = async (e) => {
+        e.stopPropagation();
+        const imgElem = document.getElementById(`qr-img-${domId}`);
+        const qrUrl = imgElem.src;
+        if (!qrUrl) return;
+
+        try {
+            const response = await fetch(qrUrl);
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            const filePrefix = challenge.numero ? `desafio_${challenge.numero}` : challenge.titulo.substring(0, 15).replace(/\s+/g, '_');
+            a.download = `qrcode_${filePrefix}.png`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Erro ao baixar QR code", err);
+        }
+    };
+
+    return challengeItem;
+}
+
+async function loadChallengesAdmin() {
+    challengesList.innerHTML = '<p style="text-align:center;">Carregando desafios...</p>';
+
+    await loadCustomChallenges();
+    populateUploadChallengeSelect();
+
+    const totalPontosOficiais = DESAFIOS_OFICIAIS.reduce((acc, item) => acc + item.pontos, 0);
+    if (challengesSummary) {
+        const extrasText = customChallenges.length > 0 ? ` + ${customChallenges.length} extra(s)` : '';
+        challengesSummary.innerHTML = `
+            <span>${DESAFIOS_OFICIAIS.length} desafios oficiais${extrasText}</span>
+            <span class="points-badge">Total oficial: ${totalPontosOficiais} pts</span>
+        `;
+    }
+
+    challengesList.innerHTML = '';
+
+    DESAFIOS_OFICIAIS.forEach(challenge => {
+        challengesList.appendChild(createChallengeCard(challenge));
+    });
+
+    if (customChallenges.length > 0) {
+        const extraHeading = document.createElement('div');
+        extraHeading.className = 'challenges-section-title';
+        extraHeading.textContent = 'Desafios Extras (Personalizados)';
+        challengesList.appendChild(extraHeading);
+
+        customChallenges.forEach(challenge => {
+            challengesList.appendChild(createChallengeCard(challenge));
         });
-    } catch (error) {
-        console.error("Erro ao carregar desafios:", error);
-        challengesList.innerHTML = '<p style="text-align:center; color:red;">Erro ao carregar desafios.</p>';
     }
 }
 
@@ -566,6 +814,7 @@ async function loadRanking() {
     rankingList.innerHTML = '<p style="text-align:center;">Carregando ranking...</p>';
     
     try {
+        await loadCustomChallenges();
         const q = query(collection(db, "fotos"));
         const snapshot = await getDocs(q);
         
@@ -574,18 +823,52 @@ async function loadRanking() {
             return;
         }
 
-        const counts = {};
+        const participantes = {};
         snapshot.forEach(docSnap => {
-            let author = docSnap.data().author || 'Desconhecido';
-            author = author.trim();
+            const data = docSnap.data();
+            let author = (data.author || 'Desconhecido').trim();
             if (author === '') author = 'Desconhecido';
-            counts[author] = (counts[author] || 0) + 1;
+            const authorKey = normalizeKey(author);
+
+            if (!participantes[authorKey]) {
+                participantes[authorKey] = {
+                    name: author,
+                    pontos: 0,
+                    desafiosConcluidos: new Set(),
+                    fotosCount: 0
+                };
+            }
+
+            const entry = participantes[authorKey];
+            entry.fotosCount += 1;
+
+            const resolved = resolveChallenge(data);
+            if (resolved && resolved.pontos > 0) {
+                const challengeKey = resolved.oficial
+                    ? `oficial:${resolved.id}`
+                    : `custom:${normalizeKey(resolved.titulo)}`;
+
+                if (!entry.desafiosConcluidos.has(challengeKey)) {
+                    entry.desafiosConcluidos.add(challengeKey);
+                    entry.pontos += Number(resolved.pontos) || 0;
+                }
+            }
         });
 
-        // Transformar em array, ordenar e renderizar
-        const sortedRanking = Object.entries(counts)
-            .map(([name, count]) => ({ name, count }))
-            .sort((a, b) => b.count - a.count);
+        // Transformar em array, ordenar por pontos -> desafios concluídos -> fotos -> nome
+        const sortedRanking = Object.values(participantes)
+            .map(item => ({
+                name: item.name,
+                pontos: item.pontos,
+                desafiosCount: item.desafiosConcluidos.size,
+                fotosCount: item.fotosCount
+            }))
+            .sort((a, b) => {
+                if (b.pontos !== a.pontos) return b.pontos - a.pontos;
+                if (b.desafiosCount !== a.desafiosCount) return b.desafiosCount - a.desafiosCount;
+                if (b.fotosCount !== a.fotosCount) return b.fotosCount - a.fotosCount;
+                return a.name.localeCompare(b.name, 'pt-BR');
+            });
 
         rankingList.innerHTML = '';
         
@@ -596,12 +879,20 @@ async function loadRanking() {
             else if (pos === 2) icon = '🥈 ';
             else if (pos === 3) icon = '🥉 ';
 
+            const desafiosLabel = customChallenges.length === 0
+                ? `${item.desafiosCount}/${DESAFIOS_OFICIAIS.length} desafios`
+                : `${item.desafiosCount} ${item.desafiosCount === 1 ? 'desafio' : 'desafios'}`;
+            const fotosLabel = `${item.fotosCount} ${item.fotosCount === 1 ? 'foto' : 'fotos'}`;
+
             const div = document.createElement('div');
             div.className = 'ranking-item';
             div.innerHTML = `
                 <span class="rank-pos">${pos}º</span>
-                <span class="rank-name">${icon}${item.name}</span>
-                <span class="rank-count">${item.count} fotos</span>
+                <div class="rank-info">
+                    <span class="rank-name">${icon}${escapeHtml(item.name)}</span>
+                    <span class="rank-details">${desafiosLabel} • ${fotosLabel}</span>
+                </div>
+                <span class="rank-count">${item.pontos} pts</span>
             `;
             rankingList.appendChild(div);
         });

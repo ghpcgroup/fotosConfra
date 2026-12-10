@@ -190,21 +190,116 @@ body {
     color: var(--primary-hover);
 }
 
-/* Tela de Upload */
-#uploadScreen header {
+/* Cabeçalhos das Telas */
+.screen header {
     width: 100%;
-    max-width: 500px;
+    max-width: 800px;
     display: flex;
     align-items: center;
-    margin-bottom: 30px;
+    margin-bottom: 20px;
     justify-content: space-between;
 }
 
-#uploadScreen header h2 {
+.screen header h2 {
     font-weight: 700;
     color: var(--primary);
     margin-right: auto;
     margin-left: 20px;
+}
+
+/* Tela de Upload */
+#uploadScreen header {
+    max-width: 500px;
+    margin-bottom: 30px;
+}
+
+.challenge-selector-card {
+    background: #ffffff;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+}
+
+.challenge-selector-card label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.active-challenge-banner {
+    background: rgba(0, 112, 184, 0.08);
+    border-left: 4px solid var(--primary);
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+    color: var(--text-main);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.points-badge {
+    background: var(--primary);
+    color: #ffffff;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.points-badge-large {
+    display: inline-block;
+    background: rgba(0, 112, 184, 0.12);
+    color: var(--primary);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 15px;
+}
+
+.challenge-num-badge {
+    background: #e6f2fa;
+    color: var(--primary);
+    font-weight: 800;
+    font-size: 13px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+
+.challenges-summary {
+    background: #ffffff;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.challenges-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 10px;
+    letter-spacing: 0.5px;
 }
 
 .upload-container {
@@ -387,12 +482,32 @@ body {
     background: #dc2626; /* red-600 */
 }
 
+.admin-item-info {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(0, 0, 0, 0.68);
+    color: #ffffff;
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.3;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.admin-item-info .admin-item-challenge {
+    color: #93c5fd;
+    font-weight: 600;
+}
+
 /* Painel de Desafios */
 .challenge-item {
     background: #ffffff;
     border: 1px solid var(--glass-border);
     border-radius: 8px;
-    padding: 20px;
+    padding: 18px 20px;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
 }
 
@@ -400,17 +515,30 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
     cursor: default;
 }
 
+.challenge-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 220px;
+    text-align: left;
+}
+
 .challenge-header h3 {
-    color: var(--primary);
-    font-size: 16px;
-    font-weight: 700;
+    color: var(--text-main);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
 }
 
 .challenge-actions {
     display: flex;
+    align-items: center;
     gap: 10px;
 }
 
@@ -464,16 +592,32 @@ body {
     width: 30px;
 }
 
-.ranking-item .rank-name {
+.ranking-item .rank-info {
     flex: 1;
     text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ranking-item .rank-name {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.ranking-item .rank-details {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 400;
 }
 
 .ranking-item .rank-count {
     background: var(--primary);
     color: white;
-    padding: 4px 10px;
+    padding: 6px 12px;
     border-radius: 20px;
     font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
