@@ -621,3 +621,69 @@ body {
     white-space: nowrap;
 }
 
+/* Área da Gerência e Modal de Senha */
+.manager-access-footer {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--glass-border);
+    display: flex;
+    justify-content: center;
+}
+
+.manager-access-btn {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.manager-access-btn:hover {
+    color: var(--primary);
+}
+
+.manager-lock-btn {
+    color: #dc2626;
+}
+
+.manager-lock-btn:hover {
+    color: #991b1b;
+}
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 26, 48, 0.55);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 1000;
+    animation: fadeIn 0.2s ease;
+}
+
+.modal-card {
+    max-width: 380px;
+    padding: 32px 28px;
+    animation: slideUp 0.25s ease;
+}
+
+.modal-icon {
+    font-size: 2.2rem;
+    color: var(--primary);
+    margin-bottom: 10px;
+}
+
+.modal-card h2 {
+    font-size: 1.4rem;
+    color: var(--text-main);
+    margin-bottom: 8px;
+}
+
+.auth-error {
+    color: #dc2626 !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    margin-top: -10px;
+    margin-bottom: 16px !important;
+}
+

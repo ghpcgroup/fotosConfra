@@ -27,12 +27,48 @@
             </div>
             <div class="btn-group">
                 <button id="btnUploadMode" class="btn primary"><i class="fa-solid fa-camera-retro"></i> Enviar Fotos</button>
-                <button id="btnPresentationMode" class="btn secondary"><i class="fa-solid fa-display"></i> Modo Telão</button>
-                <button id="btnAdminMode" class="btn-icon" style="margin-top:15px;"><i class="fa-solid fa-gear"></i> Gerenciar Fotos</button>
-                <button id="btnQrMode" class="btn-icon" style="margin-top:5px;"><i class="fa-solid fa-plus"></i> Criar Desafios</button>
-                <button id="btnChallengesAdminMode" class="btn-icon" style="margin-top:5px;"><i class="fa-solid fa-list-check"></i> Gerenciar Desafios</button>
-                <button id="btnRankingMode" class="btn-icon" style="margin-top:5px;"><i class="fa-solid fa-trophy"></i> Ranking de Pontos</button>
             </div>
+            <div class="manager-access-footer">
+                <button id="btnManagerAccess" class="btn-icon manager-access-btn"><i class="fa-solid fa-lock"></i> Área da Gerência</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAINEL DA GERÊNCIA (Restrito por senha) -->
+    <div id="managerScreen" class="screen hidden">
+        <header style="max-width: 450px;">
+            <button id="btnBackFromManager" class="btn-icon"><i class="fa-solid fa-arrow-left"></i> Voltar</button>
+            <h2>Gerência</h2>
+            <button id="btnLockManager" class="btn-icon manager-lock-btn" title="Bloquear acesso da gerência"><i class="fa-solid fa-lock"></i> Sair</button>
+        </header>
+        <div class="glass-card">
+            <p style="margin-bottom: 20px;">Opções exclusivas da organização do evento</p>
+            <div class="btn-group">
+                <button id="btnPresentationMode" class="btn primary"><i class="fa-solid fa-display"></i> Modo Telão</button>
+                <button id="btnRankingMode" class="btn secondary"><i class="fa-solid fa-trophy"></i> Ranking de Pontos</button>
+                <button id="btnAdminMode" class="btn secondary"><i class="fa-solid fa-gear"></i> Gerenciar Fotos</button>
+                <button id="btnChallengesAdminMode" class="btn secondary"><i class="fa-solid fa-list-check"></i> Gerenciar Desafios</button>
+                <button id="btnQrMode" class="btn secondary"><i class="fa-solid fa-plus"></i> Criar Desafios</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE SENHA DA GERÊNCIA -->
+    <div id="managerAuthModal" class="modal-overlay hidden">
+        <div class="glass-card modal-card">
+            <div class="modal-icon"><i class="fa-solid fa-shield-halved"></i></div>
+            <h2>Área da Gerência</h2>
+            <p style="margin-bottom: 20px;">Digite a senha para acessar as configurações do evento.</p>
+            <form id="managerAuthForm">
+                <div class="input-group">
+                    <input type="password" id="managerPasswordInput" class="input-field" placeholder="Digite a senha" autocomplete="off" />
+                </div>
+                <p id="managerAuthError" class="auth-error hidden">Senha incorreta. Tente novamente.</p>
+                <div class="action-buttons" style="display: flex; gap: 10px;">
+                    <button type="button" id="btnCancelManagerAuth" class="btn secondary" style="flex: 1;">Cancelar</button>
+                    <button type="submit" class="btn primary" style="flex: 1;"><i class="fa-solid fa-unlock"></i> Entrar</button>
+                </div>
+            </form>
         </div>
     </div>
 

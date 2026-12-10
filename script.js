@@ -15,6 +15,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+// --- SENHA DA ÁREA DA GERÊNCIA ---
+// Altere a senha abaixo para a senha/PIN de sua preferência
+const SENHA_GERENCIA = "ghpc2026";
+const MANAGER_SESSION_KEY = "fotosConfra_managerUnlocked";
+
 // --- DESAFIOS OFICIAIS E PONTUAÇÃO (TOTAL: 100 PONTOS) ---
 const DESAFIOS_OFICIAIS = [
     { id: '01', numero: '01', titulo: 'Tire uma foto com a pessoa mais divertida do seu setor.', pontos: 10, oficial: true },
@@ -101,6 +106,7 @@ function resolveChallenge({ desafioId = null, desafio = null, pontos = null } = 
 
 // Referências HTML
 const homeScreen = document.getElementById('homeScreen');
+const managerScreen = document.getElementById('managerScreen');
 const uploadScreen = document.getElementById('uploadScreen');
 const presentationScreen = document.getElementById('presentationScreen');
 const adminScreen = document.getElementById('adminScreen');
@@ -108,6 +114,15 @@ const qrGeneratorScreen = document.getElementById('qrGeneratorScreen');
 const challengeScreen = document.getElementById('challengeScreen');
 const challengesAdminScreen = document.getElementById('challengesAdminScreen');
 const rankingScreen = document.getElementById('rankingScreen');
+
+const btnManagerAccess = document.getElementById('btnManagerAccess');
+const btnBackFromManager = document.getElementById('btnBackFromManager');
+const btnLockManager = document.getElementById('btnLockManager');
+const managerAuthModal = document.getElementById('managerAuthModal');
+const managerAuthForm = document.getElementById('managerAuthForm');
+const managerPasswordInput = document.getElementById('managerPasswordInput');
+const managerAuthError = document.getElementById('managerAuthError');
+const btnCancelManagerAuth = document.getElementById('btnCancelManagerAuth');
 
 const btnUploadMode = document.getElementById('btnUploadMode');
 const btnPresentationMode = document.getElementById('btnPresentationMode');
@@ -211,8 +226,112 @@ let currentCarouselIndex = 0;
 let carouselInterval = null;
 const CAROUSEL_INTERVAL_MS = 5000; // Troca de foto a cada 5 segundos
 
+// --- CONTROLE DE ACESSO DA GERÊNCIA ---
+let pendingManagerAction = null;
+
+function isManagerUnlocked() {
+    return sessionStorage.getItem(MANAGER_SESSION_KEY) === 'true';
+}
+
+function updateManagerAccessButton() {
+    if (!btnManagerAccess) return;
+    if (isManagerUnlocked()) {
+        btnManagerAccess.innerHTML = '<i class="fa-solid fa-unlock-keyhole"></i> Painel da Gerência';
+    } else {
+        btnManagerAccess.innerHTML = '<i class="fa-solid fa-lock"></i> Área da Gerência';
+    }
+}
+
+function openManagerAuthModal(onSuccess) {
+    pendingManagerAction = onSuccess || null;
+    if (managerPasswordInput) managerPasswordInput.value = '';
+    if (managerAuthError) managerAuthError.classList.add('hidden');
+    if (managerAuthModal) managerAuthModal.classList.remove('hidden');
+    if (managerPasswordInput) {
+        setTimeout(() => managerPasswordInput.focus(), 50);
+    }
+}
+
+function closeManagerAuthModal() {
+    pendingManagerAction = null;
+    if (managerPasswordInput) managerPasswordInput.value = '';
+    if (managerAuthError) managerAuthError.classList.add('hidden');
+    if (managerAuthModal) managerAuthModal.classList.add('hidden');
+}
+
+function requireManagerAccess(action) {
+    if (isManagerUnlocked()) {
+        action();
+    } else {
+        openManagerAuthModal(action);
+    }
+}
+
+function lockManagerAccess() {
+    sessionStorage.removeItem(MANAGER_SESSION_KEY);
+    updateManagerAccessButton();
+    stopPresentationMode();
+    stopAdminMode();
+    showScreen(homeScreen);
+}
+
+if (managerAuthForm) {
+    managerAuthForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const typedPassword = managerPasswordInput ? managerPasswordInput.value : '';
+        if (typedPassword === SENHA_GERENCIA) {
+            sessionStorage.setItem(MANAGER_SESSION_KEY, 'true');
+            updateManagerAccessButton();
+            const actionToRun = pendingManagerAction;
+            closeManagerAuthModal();
+            if (typeof actionToRun === 'function') {
+                actionToRun();
+            }
+        } else {
+            if (managerAuthError) managerAuthError.classList.remove('hidden');
+            if (managerPasswordInput) {
+                managerPasswordInput.focus();
+                managerPasswordInput.select();
+            }
+        }
+    });
+}
+
+if (btnCancelManagerAuth) {
+    btnCancelManagerAuth.addEventListener('click', closeManagerAuthModal);
+}
+
+if (managerAuthModal) {
+    managerAuthModal.addEventListener('click', (e) => {
+        if (e.target === managerAuthModal) {
+            closeManagerAuthModal();
+        }
+    });
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && managerAuthModal && !managerAuthModal.classList.contains('hidden')) {
+        closeManagerAuthModal();
+    }
+});
+
+if (btnManagerAccess) {
+    btnManagerAccess.addEventListener('click', () => {
+        requireManagerAccess(() => showScreen(managerScreen));
+    });
+}
+
+if (btnBackFromManager) {
+    btnBackFromManager.addEventListener('click', () => showScreen(homeScreen));
+}
+
+if (btnLockManager) {
+    btnLockManager.addEventListener('click', lockManagerAccess);
+}
+
 // Verificação de URL para Desafio
 window.addEventListener('DOMContentLoaded', async () => {
+    updateManagerAccessButton();
     populateUploadChallengeSelect();
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -245,6 +364,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 // --- NAVEGAÇÃO ---
 function showScreen(screen) {
     homeScreen.classList.add('hidden');
+    if (managerScreen) managerScreen.classList.add('hidden');
     uploadScreen.classList.add('hidden');
     presentationScreen.classList.add('hidden');
     adminScreen.classList.add('hidden');
@@ -254,6 +374,10 @@ function showScreen(screen) {
     rankingScreen.classList.add('hidden');
     
     screen.classList.remove('hidden');
+}
+
+function returnToManagerOrHome() {
+    showScreen(isManagerUnlocked() ? managerScreen : homeScreen);
 }
 
 btnUploadMode.addEventListener('click', () => {
@@ -269,35 +393,41 @@ btnUploadMode.addEventListener('click', () => {
 });
 
 btnPresentationMode.addEventListener('click', () => {
-    showScreen(presentationScreen);
-    startPresentationMode();
+    requireManagerAccess(() => {
+        showScreen(presentationScreen);
+        startPresentationMode();
+    });
 });
 
 btnAdminMode.addEventListener('click', () => {
-    showScreen(adminScreen);
-    startAdminMode();
+    requireManagerAccess(() => {
+        showScreen(adminScreen);
+        startAdminMode();
+    });
 });
 
 btnBackFromUpload.addEventListener('click', () => showScreen(homeScreen));
 btnBackFromAdmin.addEventListener('click', () => {
-    showScreen(homeScreen);
     stopAdminMode();
+    returnToManagerOrHome();
 });
 
 btnExitPresentation.addEventListener('click', () => {
-    showScreen(homeScreen);
     stopPresentationMode();
+    returnToManagerOrHome();
 });
 
 // Lógica QR Code
 btnQrMode.addEventListener('click', () => {
-    showScreen(qrGeneratorScreen);
+    requireManagerAccess(() => {
+        showScreen(qrGeneratorScreen);
+    });
 });
 
 btnBackFromQr.addEventListener('click', () => {
-    showScreen(homeScreen);
     desafioInput.value = '';
     if (desafioPontosInput) desafioPontosInput.value = '10';
+    returnToManagerOrHome();
 });
 
 btnGenerateQr.addEventListener('click', async () => {
@@ -656,14 +786,16 @@ const btnBackFromChallengesAdmin = document.getElementById('btnBackFromChallenge
 
 if (btnChallengesAdminMode) {
     btnChallengesAdminMode.addEventListener('click', () => {
-        showScreen(challengesAdminScreen);
-        loadChallengesAdmin();
+        requireManagerAccess(() => {
+            showScreen(challengesAdminScreen);
+            loadChallengesAdmin();
+        });
     });
 }
 
 if (btnBackFromChallengesAdmin) {
     btnBackFromChallengesAdmin.addEventListener('click', () => {
-        showScreen(homeScreen);
+        returnToManagerOrHome();
     });
 }
 
@@ -799,14 +931,16 @@ async function loadChallengesAdmin() {
 // --- LÓGICA DE RANKING ---
 if (btnRankingMode) {
     btnRankingMode.addEventListener('click', () => {
-        showScreen(rankingScreen);
-        loadRanking();
+        requireManagerAccess(() => {
+            showScreen(rankingScreen);
+            loadRanking();
+        });
     });
 }
 
 if (btnBackFromRanking) {
     btnBackFromRanking.addEventListener('click', () => {
-        showScreen(homeScreen);
+        returnToManagerOrHome();
     });
 }
 
