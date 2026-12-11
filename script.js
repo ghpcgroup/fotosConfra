@@ -167,7 +167,6 @@ const nomeDesafioError = document.getElementById('nomeDesafioError');
 const btnAcceptChallenge = document.getElementById('btnAcceptChallenge');
 const btnSkipChallenge = document.getElementById('btnSkipChallenge');
 const challengeBadge = document.getElementById('challengeBadge');
-const uploadChallengeSelect = document.getElementById('uploadChallengeSelect');
 const activeChallengeBanner = document.getElementById('activeChallengeBanner');
 const challengesSummary = document.getElementById('challengesSummary');
 
@@ -175,10 +174,6 @@ let currentChallenge = null;
 
 function setCurrentChallenge(challengeObj) {
     currentChallenge = challengeObj || null;
-
-    if (uploadChallengeSelect) {
-        uploadChallengeSelect.value = currentChallenge ? currentChallenge.id : '';
-    }
 
     if (activeChallengeBanner) {
         if (currentChallenge) {
@@ -192,37 +187,6 @@ function setCurrentChallenge(challengeObj) {
             activeChallengeBanner.innerHTML = '';
         }
     }
-}
-
-function populateUploadChallengeSelect() {
-    if (!uploadChallengeSelect) return;
-
-    const selectedId = currentChallenge ? currentChallenge.id : '';
-    uploadChallengeSelect.innerHTML = '<option value="">Foto livre (sem desafio)</option>';
-
-    getAllChallenges().forEach(challenge => {
-        const option = document.createElement('option');
-        option.value = challenge.id;
-        const prefix = challenge.numero ? `#${challenge.numero} - ` : '';
-        option.textContent = `${prefix}${challenge.titulo}`;
-        uploadChallengeSelect.appendChild(option);
-    });
-
-    if (selectedId) {
-        uploadChallengeSelect.value = selectedId;
-    }
-}
-
-if (uploadChallengeSelect) {
-    uploadChallengeSelect.addEventListener('change', () => {
-        const selectedId = uploadChallengeSelect.value;
-        if (!selectedId) {
-            setCurrentChallenge(null);
-            return;
-        }
-        const found = getAllChallenges().find(c => c.id === selectedId);
-        setCurrentChallenge(found || null);
-    });
 }
 
 const fileInput = document.getElementById('fileInput');
@@ -477,7 +441,6 @@ if (btnResetLockedName) {
 window.addEventListener('DOMContentLoaded', async () => {
     updateManagerAccessButton();
     applyLockedNameUI();
-    populateUploadChallengeSelect();
 
     const urlParams = new URLSearchParams(window.location.search);
     const desafioId = urlParams.get('desafioId');
@@ -487,7 +450,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         let resolved = resolveChallenge({ desafioId, desafio });
         if (!resolved || !resolved.oficial) {
             await loadCustomChallenges();
-            populateUploadChallengeSelect();
             resolved = resolveChallenge({ desafioId, desafio });
         }
         if (resolved) {
@@ -505,7 +467,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         }
     } else {
         await loadCustomChallenges();
-        populateUploadChallengeSelect();
     }
 });
 
@@ -533,7 +494,6 @@ btnUploadMode.addEventListener('click', async () => {
     const lockedAuthor = await validateAndLockAuthorName(nomeInput.value, nomeError, nomeInput, btnUploadMode);
     if (!lockedAuthor) return;
 
-    populateUploadChallengeSelect();
     setCurrentChallenge(null);
     showScreen(uploadScreen);
     resetUploadForm(false);
@@ -601,7 +561,6 @@ btnGenerateQr.addEventListener('click', async () => {
         }
 
         await loadCustomChallenges();
-        populateUploadChallengeSelect();
 
         desafioInput.value = '';
         const status = document.getElementById('desafioSaveStatus');
@@ -619,7 +578,6 @@ btnAcceptChallenge.addEventListener('click', async () => {
     const lockedAuthor = await validateAndLockAuthorName(nomeDesafioInput.value, nomeDesafioError, nomeDesafioInput, btnAcceptChallenge);
     if (!lockedAuthor) return;
 
-    populateUploadChallengeSelect();
     setCurrentChallenge(currentChallenge);
     showScreen(uploadScreen);
     resetUploadForm(false);
@@ -629,7 +587,6 @@ btnSkipChallenge.addEventListener('click', async () => {
     const lockedAuthor = await validateAndLockAuthorName(nomeDesafioInput.value, nomeDesafioError, nomeDesafioInput, btnSkipChallenge);
     if (!lockedAuthor) return;
 
-    populateUploadChallengeSelect();
     setCurrentChallenge(null); // Ignora o desafio
     showScreen(uploadScreen);
     resetUploadForm(false);
@@ -1332,7 +1289,6 @@ async function loadChallengesAdmin() {
     challengesList.innerHTML = '<p style="text-align:center;">Carregando desafios...</p>';
 
     await loadCustomChallenges();
-    populateUploadChallengeSelect();
 
     if (challengesSummary) {
         const extrasText = customChallenges.length > 0 ? ` + ${customChallenges.length} extra(s)` : '';
