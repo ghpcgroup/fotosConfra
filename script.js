@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
-import { getFirestore, collection, addDoc, serverTimestamp, query, orderBy, onSnapshot, limit, deleteDoc, doc, where, getDocs } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, serverTimestamp, query, orderBy, onSnapshot, limit, deleteDoc, doc, where, getDocs, updateDoc } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
 
 // Configuração do Firebase
 const firebaseConfig = {
@@ -19,25 +19,33 @@ const db = getFirestore(app);
 // Altere a senha abaixo para a senha/PIN de sua preferência
 const SENHA_GERENCIA = "ghpc2026";
 const MANAGER_SESSION_KEY = "fotosConfra_managerUnlocked";
+const LOCKED_AUTHOR_KEY = "fotosConfra_lockedAuthorName";
 
-// --- DESAFIOS OFICIAIS E PONTUAÇÃO (TOTAL: 100 PONTOS) ---
+// --- DESAFIOS OFICIAIS ---
 const DESAFIOS_OFICIAIS = [
-    { id: '01', numero: '01', titulo: 'Tire uma foto com a pessoa mais divertida do seu setor.', pontos: 10, oficial: true },
-    { id: '02', numero: '02', titulo: 'Tire uma foto com alguém usando a mesma cor de roupa que você.', pontos: 10, oficial: true },
-    { id: '03', numero: '03', titulo: 'Tire uma foto com quem mais te dá trabalho no setor.', pontos: 10, oficial: true },
-    { id: '04', numero: '04', titulo: 'Tire uma foto com quem sempre topa tomar um café.', pontos: 5, oficial: true },
-    { id: '05', numero: '05', titulo: 'Tire uma foto com seu parceiro de almoço.', pontos: 5, oficial: true },
-    { id: '06', numero: '06', titulo: 'Tire uma foto com quem você escolheria para cantar em um karaokê.', pontos: 10, oficial: true },
-    { id: '07', numero: '07', titulo: 'Tire uma foto fazendo um brinde com um colega, com a bebida de sua preferência.', pontos: 10, oficial: true },
-    { id: '08', numero: '08', titulo: 'Tire uma foto com mais três colegas de setores diferentes.', pontos: 15, oficial: true },
-    { id: '09', numero: '09', titulo: 'Tire uma foto com um colega e façam uma careta juntos.', pontos: 10, oficial: true },
-    { id: '10', numero: '10', titulo: 'Tire uma foto com seu gestor.', pontos: 15, oficial: true }
+    { id: '01', numero: '01', titulo: 'Tire uma foto com a pessoa mais divertida do seu setor.', oficial: true },
+    { id: '02', numero: '02', titulo: 'Tire uma foto com alguém usando a mesma cor de roupa que você.', oficial: true },
+    { id: '03', numero: '03', titulo: 'Tire uma foto com quem mais te dá trabalho no setor.', oficial: true },
+    { id: '04', numero: '04', titulo: 'Tire uma foto com quem sempre topa tomar um café.', oficial: true },
+    { id: '05', numero: '05', titulo: 'Tire uma foto com seu parceiro de almoço.', oficial: true },
+    { id: '06', numero: '06', titulo: 'Tire uma foto com quem você escolheria para cantar em um karaokê.', oficial: true },
+    { id: '07', numero: '07', titulo: 'Tire uma foto fazendo um brinde com um colega, com a bebida de sua preferência.', oficial: true },
+    { id: '08', numero: '08', titulo: 'Tire uma foto com mais três colegas de setores diferentes.', oficial: true },
+    { id: '09', numero: '09', titulo: 'Tire uma foto com um colega e façam uma careta juntos.', oficial: true },
+    { id: '10', numero: '10', titulo: 'Tire uma foto com seu gestor.', oficial: true }
 ];
 
 let customChallenges = [];
 
+function cleanDisplayName(str) {
+    return (str || '').trim().replace(/\s+/g, ' ');
+}
+
 function normalizeKey(str) {
-    return (str || '').trim().toLowerCase();
+    return cleanDisplayName(str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
 }
 
 function escapeHtml(str) {
@@ -68,7 +76,6 @@ async function loadCustomChallenges() {
                 id: docSnap.id,
                 numero: null,
                 titulo,
-                pontos: Number(data.pontos) > 0 ? Number(data.pontos) : 10,
                 oficial: false
             });
         });
@@ -79,7 +86,7 @@ async function loadCustomChallenges() {
     }
 }
 
-function resolveChallenge({ desafioId = null, desafio = null, pontos = null } = {}) {
+function resolveChallenge({ desafioId = null, desafio = null } = {}) {
     if (!desafioId && !desafio) return null;
 
     if (desafioId) {
@@ -96,7 +103,6 @@ function resolveChallenge({ desafioId = null, desafio = null, pontos = null } = 
             id: desafioId || `custom:${normTitle}`,
             numero: null,
             titulo: desafio.trim(),
-            pontos: Number(pontos) > 0 ? Number(pontos) : 0,
             oficial: false
         };
     }
@@ -110,6 +116,7 @@ const managerScreen = document.getElementById('managerScreen');
 const uploadScreen = document.getElementById('uploadScreen');
 const presentationScreen = document.getElementById('presentationScreen');
 const adminScreen = document.getElementById('adminScreen');
+const peopleAdminScreen = document.getElementById('peopleAdminScreen');
 const qrGeneratorScreen = document.getElementById('qrGeneratorScreen');
 const challengeScreen = document.getElementById('challengeScreen');
 const challengesAdminScreen = document.getElementById('challengesAdminScreen');
@@ -118,6 +125,7 @@ const rankingScreen = document.getElementById('rankingScreen');
 const btnManagerAccess = document.getElementById('btnManagerAccess');
 const btnBackFromManager = document.getElementById('btnBackFromManager');
 const btnLockManager = document.getElementById('btnLockManager');
+const btnResetLockedName = document.getElementById('btnResetLockedName');
 const managerAuthModal = document.getElementById('managerAuthModal');
 const managerAuthForm = document.getElementById('managerAuthForm');
 const managerPasswordInput = document.getElementById('managerPasswordInput');
@@ -133,20 +141,29 @@ const btnBackFromAdmin = document.getElementById('btnBackFromAdmin');
 const adminGrid = document.getElementById('adminGrid');
 const watermark = document.getElementById('watermark');
 const nomeInput = document.getElementById('nomeInput');
+const lockedNameNotice = document.getElementById('lockedNameNotice');
+const nomeError = document.getElementById('nomeError');
+const uploadAuthorBadge = document.getElementById('uploadAuthorBadge');
 
 const btnQrMode = document.getElementById('btnQrMode');
 const btnBackFromQr = document.getElementById('btnBackFromQr');
 const desafioInput = document.getElementById('desafioInput');
-const desafioPontosInput = document.getElementById('desafioPontosInput');
 const btnGenerateQr = document.getElementById('btnGenerateQr');
 const btnChallengesAdminMode = document.getElementById('btnChallengesAdminMode');
+const btnPeopleAdminMode = document.getElementById('btnPeopleAdminMode');
+const btnBackFromPeopleAdmin = document.getElementById('btnBackFromPeopleAdmin');
+const peopleSummary = document.getElementById('peopleSummary');
+const peopleSearchInput = document.getElementById('peopleSearchInput');
+const peopleList = document.getElementById('peopleList');
 const btnRankingMode = document.getElementById('btnRankingMode');
 const btnBackFromRanking = document.getElementById('btnBackFromRanking');
 const rankingList = document.getElementById('rankingList');
 
 const challengeTextDisplay = document.getElementById('challengeTextDisplay');
-const challengePointsBadge = document.getElementById('challengePointsBadge');
+const challengeNumberBadge = document.getElementById('challengeNumberBadge');
 const nomeDesafioInput = document.getElementById('nomeDesafioInput');
+const lockedNameDesafioNotice = document.getElementById('lockedNameDesafioNotice');
+const nomeDesafioError = document.getElementById('nomeDesafioError');
 const btnAcceptChallenge = document.getElementById('btnAcceptChallenge');
 const btnSkipChallenge = document.getElementById('btnSkipChallenge');
 const challengeBadge = document.getElementById('challengeBadge');
@@ -168,7 +185,6 @@ function setCurrentChallenge(challengeObj) {
             const prefix = currentChallenge.numero ? `Desafio #${currentChallenge.numero}` : 'Desafio';
             activeChallengeBanner.innerHTML = `
                 <span><strong>${escapeHtml(prefix)}:</strong> ${escapeHtml(currentChallenge.titulo)}</span>
-                <span class="points-badge">+${currentChallenge.pontos} pts</span>
             `;
             activeChallengeBanner.classList.remove('hidden');
         } else {
@@ -182,13 +198,13 @@ function populateUploadChallengeSelect() {
     if (!uploadChallengeSelect) return;
 
     const selectedId = currentChallenge ? currentChallenge.id : '';
-    uploadChallengeSelect.innerHTML = '<option value="">Foto livre (sem desafio - 0 pts)</option>';
+    uploadChallengeSelect.innerHTML = '<option value="">Foto livre (sem desafio)</option>';
 
     getAllChallenges().forEach(challenge => {
         const option = document.createElement('option');
         option.value = challenge.id;
-        const prefix = challenge.numero ? `#${challenge.numero} ` : '';
-        option.textContent = `${prefix}(${challenge.pontos} pts) - ${challenge.titulo}`;
+        const prefix = challenge.numero ? `#${challenge.numero} - ` : '';
+        option.textContent = `${prefix}${challenge.titulo}`;
         uploadChallengeSelect.appendChild(option);
     });
 
@@ -224,7 +240,115 @@ let currentBase64Image = null;
 let carouselImages = [];
 let currentCarouselIndex = 0;
 let carouselInterval = null;
-const CAROUSEL_INTERVAL_MS = 5000; // Troca de foto a cada 5 segundos
+const CAROUSEL_INTERVAL_MS = 3000; // Troca de foto a cada 3 segundos
+
+// --- TRAVA DE NOME E PREVENÇÃO DE DUPLICIDADE ---
+function getLockedAuthorName() {
+    return cleanDisplayName(localStorage.getItem(LOCKED_AUTHOR_KEY) || '');
+}
+
+function applyLockedNameUI() {
+    const lockedName = getLockedAuthorName();
+
+    if (nomeInput) {
+        if (lockedName) {
+            nomeInput.value = lockedName;
+            nomeInput.readOnly = true;
+            nomeInput.disabled = true;
+        } else {
+            nomeInput.readOnly = false;
+            nomeInput.disabled = false;
+        }
+    }
+
+    if (nomeDesafioInput) {
+        if (lockedName) {
+            nomeDesafioInput.value = lockedName;
+            nomeDesafioInput.readOnly = true;
+            nomeDesafioInput.disabled = true;
+        } else {
+            nomeDesafioInput.readOnly = false;
+            nomeDesafioInput.disabled = false;
+        }
+    }
+
+    const noticeHtml = lockedName
+        ? '<i class="fa-solid fa-lock"></i> Nome travado neste aparelho'
+        : '';
+
+    if (lockedNameNotice) {
+        lockedNameNotice.innerHTML = noticeHtml;
+        lockedNameNotice.classList.toggle('hidden', !lockedName);
+    }
+
+    if (lockedNameDesafioNotice) {
+        lockedNameDesafioNotice.innerHTML = noticeHtml;
+        lockedNameDesafioNotice.classList.toggle('hidden', !lockedName);
+    }
+
+    if (uploadAuthorBadge) {
+        if (lockedName) {
+            uploadAuthorBadge.innerHTML = `<i class="fa-solid fa-user-lock"></i> Enviando como: <strong>${escapeHtml(lockedName)}</strong>`;
+            uploadAuthorBadge.classList.remove('hidden');
+        } else {
+            uploadAuthorBadge.classList.add('hidden');
+        }
+    }
+}
+
+async function validateAndLockAuthorName(rawName, errorElem, inputElem, triggerBtn) {
+    if (errorElem) errorElem.classList.add('hidden');
+
+    const alreadyLocked = getLockedAuthorName();
+    if (alreadyLocked) {
+        applyLockedNameUI();
+        return alreadyLocked;
+    }
+
+    const cleaned = cleanDisplayName(rawName);
+    if (!cleaned) {
+        if (errorElem) {
+            errorElem.textContent = 'Por favor, digite seu nome antes de enviar fotos!';
+            errorElem.classList.remove('hidden');
+        }
+        if (inputElem) inputElem.focus();
+        return null;
+    }
+
+    const targetKey = normalizeKey(cleaned);
+
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+        const snapshot = await getDocs(collection(db, "fotos"));
+        let alreadyExists = false;
+        snapshot.forEach(docSnap => {
+            const existingAuthor = docSnap.data().author;
+            if (existingAuthor && normalizeKey(existingAuthor) === targetKey) {
+                alreadyExists = true;
+            }
+        });
+
+        if (alreadyExists) {
+            if (errorElem) {
+                errorElem.textContent = `O nome "${cleaned}" já está em uso! Adicione seu sobrenome ou apelido para não duplicar no ranking.`;
+                errorElem.classList.remove('hidden');
+            }
+            if (inputElem) {
+                inputElem.focus();
+                inputElem.select();
+            }
+            return null;
+        }
+    } catch (error) {
+        console.error("Erro ao verificar duplicidade de nome:", error);
+    } finally {
+        if (triggerBtn) triggerBtn.disabled = false;
+    }
+
+    localStorage.setItem(LOCKED_AUTHOR_KEY, cleaned);
+    applyLockedNameUI();
+    return cleaned;
+}
 
 // --- CONTROLE DE ACESSO DA GERÊNCIA ---
 let pendingManagerAction = null;
@@ -272,6 +396,7 @@ function lockManagerAccess() {
     updateManagerAccessButton();
     stopPresentationMode();
     stopAdminMode();
+    stopPeopleAdminMode();
     showScreen(homeScreen);
 }
 
@@ -329,9 +454,29 @@ if (btnLockManager) {
     btnLockManager.addEventListener('click', lockManagerAccess);
 }
 
+if (btnResetLockedName) {
+    btnResetLockedName.addEventListener('click', () => {
+        requireManagerAccess(() => {
+            const currentLocked = getLockedAuthorName();
+            if (!currentLocked) {
+                alert('Nenhum nome está travado neste aparelho no momento.');
+                return;
+            }
+            if (confirm(`Deseja destravar o nome "${currentLocked}" neste aparelho?`)) {
+                localStorage.removeItem(LOCKED_AUTHOR_KEY);
+                if (nomeInput) nomeInput.value = '';
+                if (nomeDesafioInput) nomeDesafioInput.value = '';
+                applyLockedNameUI();
+                alert('Nome destravado com sucesso neste aparelho!');
+            }
+        });
+    });
+}
+
 // Verificação de URL para Desafio
 window.addEventListener('DOMContentLoaded', async () => {
     updateManagerAccessButton();
+    applyLockedNameUI();
     populateUploadChallengeSelect();
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -348,10 +493,13 @@ window.addEventListener('DOMContentLoaded', async () => {
         if (resolved) {
             setCurrentChallenge(resolved);
             challengeTextDisplay.textContent = `"${resolved.titulo}"`;
-            if (challengePointsBadge) {
-                const labelNum = resolved.numero ? `Desafio #${resolved.numero} • ` : '';
-                challengePointsBadge.textContent = `${labelNum}Vale ${resolved.pontos} pontos`;
-                challengePointsBadge.classList.remove('hidden');
+            if (challengeNumberBadge) {
+                if (resolved.numero) {
+                    challengeNumberBadge.textContent = `Desafio #${resolved.numero}`;
+                    challengeNumberBadge.classList.remove('hidden');
+                } else {
+                    challengeNumberBadge.classList.add('hidden');
+                }
             }
             showScreen(challengeScreen);
         }
@@ -368,6 +516,7 @@ function showScreen(screen) {
     uploadScreen.classList.add('hidden');
     presentationScreen.classList.add('hidden');
     adminScreen.classList.add('hidden');
+    if (peopleAdminScreen) peopleAdminScreen.classList.add('hidden');
     qrGeneratorScreen.classList.add('hidden');
     challengeScreen.classList.add('hidden');
     challengesAdminScreen.classList.add('hidden');
@@ -380,12 +529,10 @@ function returnToManagerOrHome() {
     showScreen(isManagerUnlocked() ? managerScreen : homeScreen);
 }
 
-btnUploadMode.addEventListener('click', () => {
-    if (!nomeInput.value.trim()) {
-        alert('Por favor, digite seu nome antes de enviar fotos!');
-        nomeInput.focus();
-        return;
-    }
+btnUploadMode.addEventListener('click', async () => {
+    const lockedAuthor = await validateAndLockAuthorName(nomeInput.value, nomeError, nomeInput, btnUploadMode);
+    if (!lockedAuthor) return;
+
     populateUploadChallengeSelect();
     setCurrentChallenge(null);
     showScreen(uploadScreen);
@@ -426,20 +573,14 @@ btnQrMode.addEventListener('click', () => {
 
 btnBackFromQr.addEventListener('click', () => {
     desafioInput.value = '';
-    if (desafioPontosInput) desafioPontosInput.value = '10';
     returnToManagerOrHome();
 });
 
 btnGenerateQr.addEventListener('click', async () => {
     const desafioText = desafioInput.value.trim();
-    const pontos = desafioPontosInput ? parseInt(desafioPontosInput.value, 10) : 10;
 
     if (!desafioText) {
         alert('Por favor, defina um desafio.');
-        return;
-    }
-    if (isNaN(pontos) || pontos <= 0) {
-        alert('Por favor, informe uma pontuação válida maior que zero.');
         return;
     }
 
@@ -455,7 +596,6 @@ btnGenerateQr.addEventListener('click', async () => {
         if (querySnapshot.empty) {
             await addDoc(collection(db, "desafios"), {
                 titulo: desafioText,
-                pontos: pontos,
                 timestamp: serverTimestamp()
             });
         }
@@ -464,7 +604,6 @@ btnGenerateQr.addEventListener('click', async () => {
         populateUploadChallengeSelect();
 
         desafioInput.value = '';
-        if (desafioPontosInput) desafioPontosInput.value = '10';
         const status = document.getElementById('desafioSaveStatus');
         status.classList.remove('hidden');
         setTimeout(() => status.classList.add('hidden'), 3000);
@@ -476,26 +615,20 @@ btnGenerateQr.addEventListener('click', async () => {
 });
 
 // Lógica Desafio Modal
-btnAcceptChallenge.addEventListener('click', () => {
-    if (!nomeDesafioInput.value.trim()) {
-        alert('Por favor, digite seu nome.');
-        nomeDesafioInput.focus();
-        return;
-    }
-    nomeInput.value = nomeDesafioInput.value.trim();
+btnAcceptChallenge.addEventListener('click', async () => {
+    const lockedAuthor = await validateAndLockAuthorName(nomeDesafioInput.value, nomeDesafioError, nomeDesafioInput, btnAcceptChallenge);
+    if (!lockedAuthor) return;
+
     populateUploadChallengeSelect();
     setCurrentChallenge(currentChallenge);
     showScreen(uploadScreen);
     resetUploadForm(false);
 });
 
-btnSkipChallenge.addEventListener('click', () => {
-    if (!nomeDesafioInput.value.trim()) {
-        alert('Por favor, digite seu nome.');
-        nomeDesafioInput.focus();
-        return;
-    }
-    nomeInput.value = nomeDesafioInput.value.trim();
+btnSkipChallenge.addEventListener('click', async () => {
+    const lockedAuthor = await validateAndLockAuthorName(nomeDesafioInput.value, nomeDesafioError, nomeDesafioInput, btnSkipChallenge);
+    if (!lockedAuthor) return;
+
     populateUploadChallengeSelect();
     setCurrentChallenge(null); // Ignora o desafio
     showScreen(uploadScreen);
@@ -582,20 +715,18 @@ btnSubmitPhoto.addEventListener('click', async () => {
     uploadStatus.classList.remove('hidden');
 
     const challengeToSave = currentChallenge;
-    const pontosGanhos = challengeToSave ? (Number(challengeToSave.pontos) || 0) : 0;
+    const authorToSave = getLockedAuthorName() || cleanDisplayName(nomeInput.value) || 'Desconhecido';
 
     try {
         await addDoc(collection(db, "fotos"), {
             dataUrl: currentBase64Image,
-            author: nomeInput.value.trim() || 'Desconhecido',
+            author: authorToSave,
             desafio: challengeToSave ? challengeToSave.titulo : null,
             desafioId: challengeToSave ? challengeToSave.id : null,
-            pontos: pontosGanhos,
             timestamp: serverTimestamp()
         });
 
-        const pontosMsg = pontosGanhos > 0 ? ` (+${pontosGanhos} pts)` : '';
-        uploadStatus.innerHTML = `<i class="fa-solid fa-circle-check"></i> Foto enviada!${pontosMsg}`;
+        uploadStatus.innerHTML = '<i class="fa-solid fa-circle-check"></i> Foto enviada!';
         uploadStatus.style.color = '#10b981'; // green-500
         uploadStatus.style.backgroundColor = 'rgba(16, 185, 129, 0.1)';
         
@@ -691,6 +822,11 @@ function showNextImage() {
     carouselImg.classList.add('fade-out');
 
     setTimeout(() => {
+        if (carouselImages.length === 0) return;
+        if (currentCarouselIndex >= carouselImages.length) {
+            currentCarouselIndex = 0;
+        }
+
         const imgData = carouselImages[currentCarouselIndex];
         carouselImg.src = imgData.dataUrl;
         
@@ -705,8 +841,7 @@ function showNextImage() {
             const resolved = resolveChallenge(imgData);
             if (resolved) {
                 const numLabel = resolved.numero ? ` #${resolved.numero}` : '';
-                const ptsLabel = resolved.pontos > 0 ? ` (+${resolved.pontos} pts)` : '';
-                challengeBadge.textContent = `Desafio${numLabel}${ptsLabel}: ${resolved.titulo}`;
+                challengeBadge.textContent = `Desafio${numLabel}: ${resolved.titulo}`;
                 challengeBadge.classList.remove('hidden');
             } else {
                 challengeBadge.classList.add('hidden');
@@ -722,7 +857,7 @@ function showNextImage() {
         if (currentCarouselIndex >= carouselImages.length) {
             currentCarouselIndex = 0;
         }
-    }, 500); // tempo que deve bater com a transição do css (1s ou 0.5s)
+    }, 400); // tempo alinhado com a transição do CSS (0.4s)
 }
 
 // --- LÓGICA DO PAINEL ADMIN ---
@@ -756,10 +891,10 @@ function startAdminMode() {
             const authorName = data.author || 'Desconhecido';
             const resolved = resolveChallenge(data);
             if (resolved) {
-                const tag = resolved.numero ? `#${resolved.numero}` : 'Desafio';
+                const tag = resolved.numero ? `Desafio #${resolved.numero}` : 'Desafio';
                 infoDiv.innerHTML = `
                     <span>${escapeHtml(authorName)}</span>
-                    <span class="admin-item-challenge">${escapeHtml(tag)} • ${resolved.pontos} pts</span>
+                    <span class="admin-item-challenge">${escapeHtml(tag)}</span>
                 `;
             } else {
                 infoDiv.innerHTML = `<span>${escapeHtml(authorName)}</span>`;
@@ -778,6 +913,305 @@ function stopAdminMode() {
         unsubscribeAdmin();
         unsubscribeAdmin = null;
     }
+}
+
+// --- LÓGICA DO GERENCIAMENTO DE PESSOAS ---
+let unsubscribePeople = null;
+let currentPeopleData = [];
+let expandedPersonKey = null;
+
+if (btnPeopleAdminMode) {
+    btnPeopleAdminMode.addEventListener('click', () => {
+        requireManagerAccess(() => {
+            showScreen(peopleAdminScreen);
+            startPeopleAdminMode();
+        });
+    });
+}
+
+if (btnBackFromPeopleAdmin) {
+    btnBackFromPeopleAdmin.addEventListener('click', () => {
+        stopPeopleAdminMode();
+        returnToManagerOrHome();
+    });
+}
+
+if (peopleSearchInput) {
+    peopleSearchInput.addEventListener('input', () => {
+        renderPeopleList();
+    });
+}
+
+async function renamePersonPhotos(photoDocs, newName) {
+    for (const photo of photoDocs) {
+        const docRef = doc(db, "fotos", photo.id);
+        try {
+            await updateDoc(docRef, { author: newName });
+        } catch (err) {
+            if (err && err.code === 'permission-denied') {
+                await addDoc(collection(db, "fotos"), {
+                    dataUrl: photo.dataUrl,
+                    author: newName,
+                    desafio: photo.desafio || null,
+                    desafioId: photo.desafioId || null,
+                    timestamp: photo.timestamp || serverTimestamp()
+                });
+                await deleteDoc(docRef);
+            } else {
+                throw err;
+            }
+        }
+    }
+}
+
+function startPeopleAdminMode() {
+    if (peopleSearchInput) peopleSearchInput.value = '';
+    expandedPersonKey = null;
+    if (peopleList) {
+        peopleList.innerHTML = '<p style="text-align:center;">Carregando pessoas...</p>';
+    }
+
+    const q = query(collection(db, "fotos"), orderBy("timestamp", "desc"));
+    unsubscribePeople = onSnapshot(q, (snapshot) => {
+        const grouped = {};
+        let totalFotos = 0;
+
+        snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            let author = cleanDisplayName(data.author || 'Desconhecido');
+            if (author === '') author = 'Desconhecido';
+            const authorKey = normalizeKey(author);
+
+            if (!grouped[authorKey]) {
+                grouped[authorKey] = {
+                    key: authorKey,
+                    name: author,
+                    photos: []
+                };
+            }
+
+            grouped[authorKey].photos.push({
+                id: docSnap.id,
+                ...data
+            });
+            totalFotos += 1;
+        });
+
+        currentPeopleData = Object.values(grouped).sort((a, b) => {
+            if (b.photos.length !== a.photos.length) return b.photos.length - a.photos.length;
+            return a.name.localeCompare(b.name, 'pt-BR');
+        });
+
+        if (peopleSummary) {
+            const pessoasLabel = `${currentPeopleData.length} ${currentPeopleData.length === 1 ? 'pessoa' : 'pessoas'}`;
+            const fotosLabel = `${totalFotos} ${totalFotos === 1 ? 'foto' : 'fotos'}`;
+            peopleSummary.innerHTML = `
+                <span>${pessoasLabel} participantes</span>
+                <span class="points-badge">${fotosLabel} no total</span>
+            `;
+        }
+
+        renderPeopleList();
+    }, (error) => {
+        console.error("Erro ao carregar pessoas:", error);
+        if (peopleList) {
+            peopleList.innerHTML = '<p style="text-align:center; color:red;">Erro ao carregar pessoas.</p>';
+        }
+    });
+}
+
+function stopPeopleAdminMode() {
+    if (unsubscribePeople) {
+        unsubscribePeople();
+        unsubscribePeople = null;
+    }
+    currentPeopleData = [];
+    expandedPersonKey = null;
+}
+
+function renderPeopleList() {
+    if (!peopleList) return;
+
+    const searchTerm = normalizeKey(peopleSearchInput ? peopleSearchInput.value : '');
+    const filtered = searchTerm
+        ? currentPeopleData.filter(p => p.key.includes(searchTerm))
+        : currentPeopleData;
+
+    peopleList.innerHTML = '';
+
+    if (currentPeopleData.length === 0) {
+        peopleList.innerHTML = '<p style="text-align:center;">Nenhuma pessoa enviou fotos ainda.</p>';
+        return;
+    }
+
+    if (filtered.length === 0) {
+        peopleList.innerHTML = '<p style="text-align:center;">Nenhuma pessoa encontrada com esse nome.</p>';
+        return;
+    }
+
+    filtered.forEach((person) => {
+        const personItem = document.createElement('div');
+        personItem.className = 'person-item';
+
+        const isExpanded = expandedPersonKey === person.key;
+        const fotosCount = person.photos.length;
+        const fotosLabel = `${fotosCount} ${fotosCount === 1 ? 'foto enviada' : 'fotos enviadas'}`;
+
+        personItem.innerHTML = `
+            <div class="person-header">
+                <div class="person-info">
+                    <h3><i class="fa-solid fa-user"></i> ${escapeHtml(person.name)}</h3>
+                    <span class="person-meta">${fotosLabel}</span>
+                </div>
+                <div class="person-actions">
+                    <button class="btn secondary person-photos-btn" title="Ver fotos desta pessoa">
+                        <i class="fa-solid fa-images"></i> ${isExpanded ? 'Ocultar' : 'Ver Fotos'}
+                    </button>
+                    <button class="btn-icon person-rename-btn" title="Renomear ou unificar pessoa">
+                        <i class="fa-solid fa-pen"></i>
+                    </button>
+                    <button class="btn-icon person-delete-btn" style="color: #dc2626;" title="Excluir pessoa e todas as suas fotos">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="person-photos-body ${isExpanded ? '' : 'hidden'}">
+                <div class="person-photos-grid"></div>
+            </div>
+        `;
+
+        const photosBtn = personItem.querySelector('.person-photos-btn');
+        const photosBody = personItem.querySelector('.person-photos-body');
+        const photosGrid = personItem.querySelector('.person-photos-grid');
+
+        const populatePhotosGrid = () => {
+            photosGrid.innerHTML = '';
+            person.photos.forEach((photo) => {
+                const thumbDiv = document.createElement('div');
+                thumbDiv.className = 'admin-item';
+
+                const img = document.createElement('img');
+                img.src = photo.dataUrl;
+
+                const delPhotoBtn = document.createElement('button');
+                delPhotoBtn.className = 'admin-delete-btn';
+                delPhotoBtn.innerHTML = '<i class="fa-solid fa-trash"></i>';
+                delPhotoBtn.title = 'Excluir esta foto';
+                delPhotoBtn.onclick = async () => {
+                    if (confirm('Tem certeza que deseja excluir esta foto?')) {
+                        await deleteDoc(doc(db, "fotos", photo.id));
+                    }
+                };
+
+                thumbDiv.appendChild(img);
+                thumbDiv.appendChild(delPhotoBtn);
+
+                const resolved = resolveChallenge(photo);
+                if (resolved) {
+                    const infoDiv = document.createElement('div');
+                    infoDiv.className = 'admin-item-info';
+                    const tag = resolved.numero ? `Desafio #${resolved.numero}` : 'Desafio';
+                    infoDiv.innerHTML = `<span class="admin-item-challenge">${escapeHtml(tag)}</span>`;
+                    thumbDiv.appendChild(infoDiv);
+                }
+
+                photosGrid.appendChild(thumbDiv);
+            });
+        };
+
+        if (isExpanded) {
+            populatePhotosGrid();
+        }
+
+        photosBtn.onclick = () => {
+            if (expandedPersonKey === person.key) {
+                expandedPersonKey = null;
+                photosBody.classList.add('hidden');
+                photosBtn.innerHTML = '<i class="fa-solid fa-images"></i> Ver Fotos';
+            } else {
+                expandedPersonKey = person.key;
+                renderPeopleList();
+            }
+        };
+
+        // Renomear / Unificar pessoa
+        const renameBtn = personItem.querySelector('.person-rename-btn');
+        renameBtn.onclick = async () => {
+            const inputName = prompt(`Digite o novo nome para "${person.name}" (se digitar o nome de outra pessoa, as fotos serão unificadas):`, person.name);
+            if (inputName === null) return;
+
+            const cleanedNewName = cleanDisplayName(inputName);
+            if (!cleanedNewName) {
+                alert('O nome não pode ficar vazio.');
+                return;
+            }
+
+            if (cleanedNewName === person.name) return;
+
+            const newKey = normalizeKey(cleanedNewName);
+            const existingOther = currentPeopleData.find(p => p.key === newKey && p.key !== person.key);
+            let finalName = cleanedNewName;
+
+            if (existingOther) {
+                const confirmMerge = confirm(
+                    `Já existe uma pessoa chamada "${existingOther.name}". Deseja unificar as ${person.photos.length} foto(s) de "${person.name}" com "${existingOther.name}"?`
+                );
+                if (!confirmMerge) return;
+                finalName = existingOther.name;
+            }
+
+            renameBtn.disabled = true;
+            try {
+                await renamePersonPhotos(person.photos, finalName);
+
+                if (normalizeKey(getLockedAuthorName()) === person.key) {
+                    localStorage.setItem(LOCKED_AUTHOR_KEY, finalName);
+                    applyLockedNameUI();
+                }
+
+                if (expandedPersonKey === person.key) {
+                    expandedPersonKey = normalizeKey(finalName);
+                }
+            } catch (error) {
+                console.error("Erro ao renomear pessoa:", error);
+                alert("Erro ao atualizar o nome da pessoa. Tente novamente.");
+            } finally {
+                renameBtn.disabled = false;
+            }
+        };
+
+        // Excluir pessoa e todas as suas fotos
+        const deleteBtn = personItem.querySelector('.person-delete-btn');
+        deleteBtn.onclick = async () => {
+            const confirmMsg = `Tem certeza que deseja excluir "${person.name}" e todas as ${person.photos.length} foto(s) enviada(s) por essa pessoa?`;
+            if (!confirm(confirmMsg)) return;
+
+            deleteBtn.disabled = true;
+            try {
+                for (const photo of person.photos) {
+                    await deleteDoc(doc(db, "fotos", photo.id));
+                }
+
+                if (normalizeKey(getLockedAuthorName()) === person.key) {
+                    localStorage.removeItem(LOCKED_AUTHOR_KEY);
+                    if (nomeInput) nomeInput.value = '';
+                    if (nomeDesafioInput) nomeDesafioInput.value = '';
+                    applyLockedNameUI();
+                }
+
+                if (expandedPersonKey === person.key) {
+                    expandedPersonKey = null;
+                }
+            } catch (error) {
+                console.error("Erro ao excluir pessoa:", error);
+                alert("Erro ao excluir pessoa. Tente novamente.");
+            } finally {
+                deleteBtn.disabled = false;
+            }
+        };
+
+        peopleList.appendChild(personItem);
+    });
 }
 
 // --- LÓGICA DO ADMIN DE DESAFIOS ---
@@ -818,7 +1252,6 @@ function createChallengeCard(challenge) {
                 <h3>${escapeHtml(challenge.titulo)}</h3>
             </div>
             <div class="challenge-actions">
-                <span class="points-badge">${challenge.pontos} pts</span>
                 <button class="btn secondary generate-inline-qr" title="Gerar QR Code"><i class="fa-solid fa-qrcode"></i> QR Code</button>
                 ${deleteBtnHtml}
             </div>
@@ -901,12 +1334,10 @@ async function loadChallengesAdmin() {
     await loadCustomChallenges();
     populateUploadChallengeSelect();
 
-    const totalPontosOficiais = DESAFIOS_OFICIAIS.reduce((acc, item) => acc + item.pontos, 0);
     if (challengesSummary) {
         const extrasText = customChallenges.length > 0 ? ` + ${customChallenges.length} extra(s)` : '';
         challengesSummary.innerHTML = `
             <span>${DESAFIOS_OFICIAIS.length} desafios oficiais${extrasText}</span>
-            <span class="points-badge">Total oficial: ${totalPontosOficiais} pts</span>
         `;
     }
 
@@ -948,7 +1379,6 @@ async function loadRanking() {
     rankingList.innerHTML = '<p style="text-align:center;">Carregando ranking...</p>';
     
     try {
-        await loadCustomChallenges();
         const q = query(collection(db, "fotos"));
         const snapshot = await getDocs(q);
         
@@ -960,46 +1390,23 @@ async function loadRanking() {
         const participantes = {};
         snapshot.forEach(docSnap => {
             const data = docSnap.data();
-            let author = (data.author || 'Desconhecido').trim();
+            let author = cleanDisplayName(data.author || 'Desconhecido');
             if (author === '') author = 'Desconhecido';
             const authorKey = normalizeKey(author);
 
             if (!participantes[authorKey]) {
                 participantes[authorKey] = {
                     name: author,
-                    pontos: 0,
-                    desafiosConcluidos: new Set(),
                     fotosCount: 0
                 };
             }
 
-            const entry = participantes[authorKey];
-            entry.fotosCount += 1;
-
-            const resolved = resolveChallenge(data);
-            if (resolved && resolved.pontos > 0) {
-                const challengeKey = resolved.oficial
-                    ? `oficial:${resolved.id}`
-                    : `custom:${normalizeKey(resolved.titulo)}`;
-
-                if (!entry.desafiosConcluidos.has(challengeKey)) {
-                    entry.desafiosConcluidos.add(challengeKey);
-                    entry.pontos += Number(resolved.pontos) || 0;
-                }
-            }
+            participantes[authorKey].fotosCount += 1;
         });
 
-        // Transformar em array, ordenar por pontos -> desafios concluídos -> fotos -> nome
+        // Transformar em array e ordenar por quantidade de fotos -> nome
         const sortedRanking = Object.values(participantes)
-            .map(item => ({
-                name: item.name,
-                pontos: item.pontos,
-                desafiosCount: item.desafiosConcluidos.size,
-                fotosCount: item.fotosCount
-            }))
             .sort((a, b) => {
-                if (b.pontos !== a.pontos) return b.pontos - a.pontos;
-                if (b.desafiosCount !== a.desafiosCount) return b.desafiosCount - a.desafiosCount;
                 if (b.fotosCount !== a.fotosCount) return b.fotosCount - a.fotosCount;
                 return a.name.localeCompare(b.name, 'pt-BR');
             });
@@ -1013,9 +1420,6 @@ async function loadRanking() {
             else if (pos === 2) icon = '🥈 ';
             else if (pos === 3) icon = '🥉 ';
 
-            const desafiosLabel = customChallenges.length === 0
-                ? `${item.desafiosCount}/${DESAFIOS_OFICIAIS.length} desafios`
-                : `${item.desafiosCount} ${item.desafiosCount === 1 ? 'desafio' : 'desafios'}`;
             const fotosLabel = `${item.fotosCount} ${item.fotosCount === 1 ? 'foto' : 'fotos'}`;
 
             const div = document.createElement('div');
@@ -1024,9 +1428,8 @@ async function loadRanking() {
                 <span class="rank-pos">${pos}º</span>
                 <div class="rank-info">
                     <span class="rank-name">${icon}${escapeHtml(item.name)}</span>
-                    <span class="rank-details">${desafiosLabel} • ${fotosLabel}</span>
                 </div>
-                <span class="rank-count">${item.pontos} pts</span>
+                <span class="rank-count">${fotosLabel}</span>
             `;
             rankingList.appendChild(div);
         });

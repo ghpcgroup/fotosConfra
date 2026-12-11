@@ -23,7 +23,9 @@
             <h1>Fotos <span>Confra</span></h1>
             <p>Compartilhe seus melhores momentos com a galera!</p>
             <div class="input-group">
-                <input type="text" id="nomeInput" class="input-field" placeholder="Digite seu nome" />
+                <input type="text" id="nomeInput" class="input-field" placeholder="Digite seu nome completo" />
+                <p id="lockedNameNotice" class="locked-name-notice hidden"></p>
+                <p id="nomeError" class="auth-error hidden" style="margin-top: 8px; margin-bottom: 0;"></p>
             </div>
             <div class="btn-group">
                 <button id="btnUploadMode" class="btn primary"><i class="fa-solid fa-camera-retro"></i> Enviar Fotos</button>
@@ -45,10 +47,14 @@
             <p style="margin-bottom: 20px;">Opções exclusivas da organização do evento</p>
             <div class="btn-group">
                 <button id="btnPresentationMode" class="btn primary"><i class="fa-solid fa-display"></i> Modo Telão</button>
-                <button id="btnRankingMode" class="btn secondary"><i class="fa-solid fa-trophy"></i> Ranking de Pontos</button>
+                <button id="btnRankingMode" class="btn secondary"><i class="fa-solid fa-trophy"></i> Ranking de Fotos</button>
+                <button id="btnPeopleAdminMode" class="btn secondary"><i class="fa-solid fa-users"></i> Gerenciar Pessoas</button>
                 <button id="btnAdminMode" class="btn secondary"><i class="fa-solid fa-gear"></i> Gerenciar Fotos</button>
                 <button id="btnChallengesAdminMode" class="btn secondary"><i class="fa-solid fa-list-check"></i> Gerenciar Desafios</button>
                 <button id="btnQrMode" class="btn secondary"><i class="fa-solid fa-plus"></i> Criar Desafios</button>
+            </div>
+            <div class="manager-access-footer">
+                <button id="btnResetLockedName" class="btn-icon manager-access-btn"><i class="fa-solid fa-user-pen"></i> Destravar nome neste aparelho</button>
             </div>
         </div>
     </div>
@@ -79,10 +85,12 @@
             <h2>Enviar Foto</h2>
         </header>
         <main class="upload-container">
+            <div id="uploadAuthorBadge" class="upload-author-badge hidden"></div>
+
             <div class="challenge-selector-card">
                 <label for="uploadChallengeSelect"><i class="fa-solid fa-star"></i> Qual desafio você está cumprindo?</label>
                 <select id="uploadChallengeSelect" class="input-field">
-                    <option value="">Foto livre (sem desafio - 0 pts)</option>
+                    <option value="">Foto livre (sem desafio)</option>
                 </select>
                 <div id="activeChallengeBanner" class="active-challenge-banner hidden"></div>
             </div>
@@ -134,12 +142,9 @@
             <h2>Criar Desafio</h2>
         </header>
         <main class="qr-container glass-card" style="margin-top: 20px;">
-            <p>Defina um desafio extra e sua pontuação para ser salvo no sistema</p>
+            <p>Defina um desafio extra para ser salvo no sistema</p>
             <div class="input-group">
                 <input type="text" id="desafioInput" class="input-field" placeholder="Ex: Tire uma foto sua com seu copo" />
-            </div>
-            <div class="input-group">
-                <input type="number" id="desafioPontosInput" class="input-field" placeholder="Pontuação (ex: 10)" min="1" max="100" value="10" />
             </div>
             <button id="btnGenerateQr" class="btn primary"><i class="fa-solid fa-save"></i> Salvar Desafio</button>
             <p id="desafioSaveStatus" style="margin-top:15px; color:#10b981; font-weight:bold;" class="hidden">Desafio salvo com sucesso!</p>
@@ -150,16 +155,35 @@
     <div id="challengeScreen" class="screen hidden">
         <div class="glass-card">
             <h1 style="color: var(--primary);">Desafio <i class="fa-solid fa-star"></i></h1>
-            <div id="challengePointsBadge" class="points-badge-large hidden"></div>
+            <div id="challengeNumberBadge" class="points-badge-large hidden"></div>
             <p id="challengeTextDisplay" style="font-size: 1.2rem; font-weight: 500; color: var(--text-main); margin-bottom: 20px; line-height: 1.4;"></p>
             <div class="input-group">
-                <input type="text" id="nomeDesafioInput" class="input-field" placeholder="Digite seu nome" />
+                <input type="text" id="nomeDesafioInput" class="input-field" placeholder="Digite seu nome completo" />
+                <p id="lockedNameDesafioNotice" class="locked-name-notice hidden"></p>
+                <p id="nomeDesafioError" class="auth-error hidden" style="margin-top: 8px; margin-bottom: 0;"></p>
             </div>
             <div class="btn-group">
                 <button id="btnAcceptChallenge" class="btn primary"><i class="fa-solid fa-check"></i> Aceitar Desafio</button>
                 <button id="btnSkipChallenge" class="btn secondary">Pular desafio</button>
             </div>
         </div>
+    </div>
+
+    <!-- TELA DE GERENCIAMENTO DE PESSOAS -->
+    <div id="peopleAdminScreen" class="screen hidden">
+        <header>
+            <button id="btnBackFromPeopleAdmin" class="btn-icon"><i class="fa-solid fa-arrow-left"></i> Voltar</button>
+            <h2>Gerenciar Pessoas</h2>
+        </header>
+        <main class="admin-container" style="max-width: 800px;">
+            <div id="peopleSummary" class="challenges-summary"></div>
+            <div class="input-group" style="margin-bottom: 15px;">
+                <input type="text" id="peopleSearchInput" class="input-field" placeholder="Buscar pessoa pelo nome..." />
+            </div>
+            <div id="peopleList" style="width: 100%; display: flex; flex-direction: column; gap: 12px; padding-bottom: 40px;">
+                <!-- Lista de pessoas via JS -->
+            </div>
+        </main>
     </div>
 
     <!-- TELA DE GERENCIAMENTO (ADMIN) -->
@@ -196,7 +220,7 @@
             <h2>Ranking</h2>
         </header>
         <main class="ranking-container glass-card" style="max-width: 600px; margin-top: 20px;">
-            <p>Pontuação pelos desafios cumpridos (cada desafio conta 1x • máx. 100 pts)</p>
+            <p>Quem mandou mais fotos?</p>
             <div id="rankingList" class="ranking-list" style="margin-top: 20px;">
                 <!-- Lista de ranking via JS -->
             </div>
